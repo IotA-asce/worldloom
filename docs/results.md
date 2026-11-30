@@ -17,6 +17,9 @@ prove the simulation, not the budget (requirement: LLM-dependent tests avoid
 live paid calls). The Anthropic provider is the upgrade path, not the
 requirement.
 
+For the later before-and-after run on the same scenario, see the
+[30 November foraging comparison](foraging-soak-comparison.md).
+
 ## The success criteria (§35), each with its evidence
 
 | Criterion | Where it is proven |
