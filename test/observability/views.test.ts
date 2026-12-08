@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sequentialIdFactory } from '../../src/core/ids.ts';
+import { position } from '../../src/core/world.ts';
 import {
   agentView,
   civilizationView,
@@ -339,6 +340,47 @@ describe('the failure view', () => {
     assert.equal(blocked?.subject, 'travel_to');
     assert.equal(blocked?.agent?.name, 'Arun');
     assert.match(blocked?.detail ?? '', /ravine/);
+    world.close();
+  });
+
+  it('preserves optional route context and observations while keeping old events readable', () => {
+    const world = seedWorld();
+    const at = position(3, 64, 2);
+    const target = position(40, 65, 2);
+    world.store.events.append({
+      type: 'action_failed',
+      actorId: world.arun.id,
+      payload: {
+        agentId: world.arun.id,
+        action: 'travel_to',
+        failureKind: 'PATH_BLOCKED',
+        detail: 'no progress toward the food ground',
+        observed: { blockedAt: position(4, 64, 2) },
+        context: {
+          position: at,
+          target,
+          goalId: world.shelterGoal.id,
+          planId: world.shelterPlan.id,
+          stepIndex: 0,
+        },
+      },
+    }, { day: 1, worldTicks: 26_100 });
+
+    const view = failureView(world.store);
+    const blocked = view.recent[0];
+    assert.deepEqual(blocked?.context, {
+      position: at,
+      target,
+      goalId: world.shelterGoal.id,
+      planId: world.shelterPlan.id,
+      stepIndex: 0,
+    });
+    assert.deepEqual(blocked?.observed, { blockedAt: position(4, 64, 2) });
+    const historical = view.recent.find((entry) => entry.detail.includes('ravine'));
+    assert.ok(historical);
+    assert.equal(historical.context, undefined);
+    assert.equal(historical.observed, undefined);
+    assertJsonSafe(view, 'failure diagnostics');
     world.close();
   });
 

@@ -146,12 +146,16 @@ run used):
 ```bash
 npm run dev -- status --config scenarios/first-settlement.yaml
 npm run dev -- inspect --config scenarios/first-settlement.yaml
+npm run dev -- failures --config scenarios/first-settlement.yaml
 npm run dev -- why mira --config scenarios/first-settlement.yaml
 npm run dev -- events --day 4 --config scenarios/first-settlement.yaml
-npm run dev -- failures --config scenarios/first-settlement.yaml
 npm run dev -- chronicle --generate --config scenarios/first-settlement.yaml
 npm run dev -- costs --config scenarios/first-settlement.yaml
 ```
+
+Recent route failures include the agent position, a coordinate target when the
+plan has one, and any structured terrain observation returned by the adapter.
+Older events remain readable without this optional diagnostic context.
 
 To include routine work that the automatic chronicle omits, regenerate with an
 explicit importance threshold and inspect the supporting ledger events:

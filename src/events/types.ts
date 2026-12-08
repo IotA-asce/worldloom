@@ -80,7 +80,22 @@ export interface EventPayloads {
   goal_blocked: { agentId: AgentId; goalId: GoalId; kind: string; reason: string };
   plan_created: { agentId: AgentId; goalId: GoalId; planId: PlanId; steps: number };
   plan_revised: { agentId: AgentId; planId: PlanId; reason: string; steps: number };
-  action_failed: { agentId: AgentId; action: string; failureKind: string; detail: string };
+  action_failed: {
+    agentId: AgentId;
+    action: string;
+    failureKind: string;
+    detail: string;
+    /** Environment facts returned with the failure, absent on older events. */
+    observed?: unknown;
+    /** Plan context for locating a recurrence; old events remain valid without it. */
+    context?: {
+      position: Position;
+      target?: Position;
+      goalId: GoalId;
+      planId: PlanId;
+      stepIndex: number;
+    };
+  };
 
   // ── Movement and state ────────────────────────────────────────────────────
   agent_moved: { agentId: AgentId; from: Position; to: Position };

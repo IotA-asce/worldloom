@@ -47,7 +47,7 @@ import {
   type ResourceBundle,
   type Weather,
 } from '../core/world.ts';
-import type { EventType, WorldEvent } from '../events/types.ts';
+import type { EventPayloads, EventType, WorldEvent } from '../events/types.ts';
 import { describeGoal, type Goal, type GoalKind, type GoalParams, type GoalState } from '../goals/goal.ts';
 import {
   describeStep,
@@ -440,6 +440,8 @@ export interface FailureEntryView {
   /** The action that failed, or the goal that did. */
   readonly subject: string;
   readonly detail: string;
+  readonly observed?: unknown;
+  readonly context?: EventPayloads['action_failed']['context'];
   readonly agent: ActorView | null;
 }
 
@@ -1063,6 +1065,8 @@ function failureEntryView(event: WorldEvent, names: ReadonlyMap<string, string>)
     action?: string;
     failureKind?: string;
     detail?: string;
+    observed?: unknown;
+    context?: EventPayloads['action_failed']['context'];
     kind?: string;
     reason?: string;
     goalId?: GoalId;
@@ -1078,6 +1082,8 @@ function failureEntryView(event: WorldEvent, names: ReadonlyMap<string, string>)
     kind: (isAction ? payload.failureKind : payload.kind) ?? 'UNKNOWN',
     subject: (isAction ? payload.action : payload.goalId) ?? '',
     detail: (isAction ? payload.detail : payload.reason) ?? '',
+    ...(isAction && payload.observed !== undefined ? { observed: payload.observed } : {}),
+    ...(isAction && payload.context !== undefined ? { context: payload.context } : {}),
     agent: event.actorId === null ? null : actor(names, event.actorId),
   };
 }

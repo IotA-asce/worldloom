@@ -492,6 +492,14 @@ function cmdFailures(args: Args): void {
       .join(' ');
     out(`    ${group.kind.padEnd(24)} ${String(group.count).padStart(4)}   ${who}`);
     out(`      latest: day ${String(group.latest.day)} ${group.latest.subject} — ${group.latest.detail}`);
+    if (group.latest.context !== undefined) {
+      const { position, target, goalId, planId, stepIndex } = group.latest.context;
+      const route = target === undefined ? '' : ` → ${formatPosition(target)}`;
+      out(`      context: ${formatPosition(position)}${route}; goal ${goalId}, plan ${planId}, step ${String(stepIndex)}`);
+    }
+    if (group.latest.observed !== undefined) {
+      out(`      observed: ${JSON.stringify(group.latest.observed)}`);
+    }
   }
   out();
   store.close();

@@ -193,7 +193,9 @@ it('retries active travel, then rotates after a terminal block and resumes the b
     const move = environment.moveAgent.bind(environment);
     environment.moveAgent = async (view, to) => {
       destinations.push(to);
-      if (to.x === first.position.x) return fail('PATH_BLOCKED', 'fixture blocks first ground');
+      if (to.x === first.position.x) {
+        return fail('PATH_BLOCKED', 'fixture blocks first ground', { observed: { blockedAt: first.position } });
+      }
       return move(view, to);
     };
     for (const point of regionPositions(volume)) {
@@ -220,6 +222,17 @@ it('retries active travel, then rotates after a terminal block and resumes the b
     const blocked = await tick();
     assert.ok(blocked.ok);
     assert.equal(blocked.value.failure?.kind, 'PATH_BLOCKED');
+    const failureEvent = store.events.recentOfTypes(['action_failed'], 1)[0];
+    const failurePayload = failureEvent?.payload as { context?: unknown; observed?: unknown } | undefined;
+    assert.ok(failurePayload);
+    assert.deepEqual(failurePayload.context, {
+      position: agent.position,
+      target: first.position,
+      goalId: goal.id,
+      planId: initial.id,
+      stepIndex: 0,
+    });
+    assert.deepEqual(failurePayload.observed, { blockedAt: first.position });
     const replacement = store.plans.activeForGoal(goal.id);
     assert.ok(replacement);
     assert.equal(replacement.revision, 1);

@@ -38,6 +38,7 @@ import {
   markStepActive,
   noteStepProgress,
   skipStep,
+  type ActionParams,
   type Plan,
 } from '../goals/plan.ts';
 import {
@@ -578,6 +579,10 @@ async function recoverFrom(
   }
 
   let failedPlan = failStep(plan, stepIndex, failure);
+  const travelTarget = step.action === 'travel_to'
+    ? (step.params as ActionParams['travel_to']).target
+    : null;
+  const targetPosition = travelTarget?.kind === 'position' ? travelTarget.position : undefined;
   deps.store.transaction(() => {
     deps.store.plans.update(failedPlan);
     // The failure becomes a memory as well as an event, so the agent can learn
@@ -599,6 +604,14 @@ async function recoverFrom(
             action: step.action,
             failureKind: failure.kind,
             detail: failure.detail,
+            ...(failure.observed !== undefined ? { observed: failure.observed } : {}),
+            context: {
+              position: agent.position,
+              goalId: goal.id,
+              planId: plan.id,
+              stepIndex,
+              ...(targetPosition === undefined ? {} : { target: targetPosition }),
+            },
           },
         },
       ],
