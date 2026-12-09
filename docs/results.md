@@ -152,10 +152,10 @@ abandonments, all of those on days 0–1 before the shelter stood.
 
 The 30-day seed-3 fake-world run was repeated at the 8 December diagnostic base
 (`0fe7778`) with the heuristic provider and a fresh temporary SQLite database:
-35,760 events, 2,171 `travel_to` `PATH_BLOCKED` failures during `find_food`, and
-no paid model calls or live Minecraft bridge. Of those route failures, 2,014
-were pinned to three remembered food positions, with 672, 671, and 671
-failures respectively across distinct goals. This made repeated unreachable
+35,760 events and 2,171 `travel_to` `PATH_BLOCKED` failures overall; 2,015
+occurred during `find_food`. No paid model calls or live Minecraft bridge were
+used. Of the food-route failures, 2,014 were pinned to three remembered food
+positions, with 672, 671, and 671 failures respectively across distinct goals. This made repeated unreachable
 memory sites a concrete recovery target.
 
 A bounded policy now skips a remembered food site for 24,000 world ticks after
