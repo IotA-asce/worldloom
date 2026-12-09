@@ -231,6 +231,18 @@ export class PlanRepository {
       .map(toPlan);
   }
 
+  /** Recent terminal failures for cross-goal recovery, without loading an agent's full history. */
+  failedHistoryForAgentSince(agentId: AgentId, sinceTicks: number): Plan[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM plans
+          WHERE agent_id = ? AND state = 'failed' AND created_at_ticks >= ?
+          ORDER BY created_at_ticks ASC, id ASC`,
+      )
+      .all(agentId, sinceTicks)
+      .map(toPlan);
+  }
+
   /** Mark every live plan for a goal superseded, before a replan inserts a new one. */
   supersedeForGoal(goalId: GoalId): void {
     this.db

@@ -22,7 +22,7 @@ import {
   shelterDeadlineApproaching,
   NEED_CONCERN,
 } from '../agents/needs.ts';
-import type { GoalId, IdFactory, PlanId } from '../core/ids.ts';
+import type { AgentId, GoalId, IdFactory, PlanId } from '../core/ids.ts';
 import {
   bundleGet,
   bundleShortfall,
@@ -711,6 +711,58 @@ function foodBeliefKeyOf(step: PlanStep): string | null {
   const believedAt = params.believedAt;
   if (believedAt === undefined) return null;
   return positionKey(floorPosition(believedAt));
+}
+
+/** Two independent route failures suppress a remembered food site for one Minecraft day. */
+export const FOOD_PATH_BLOCKED_GOAL_THRESHOLD = 2;
+export const FOOD_PATH_BLOCKED_COOLDOWN_TICKS = 24_000;
+
+function blockedFoodBeliefKeyOf(plan: Plan): string | null {
+  const terminal = plan.steps[plan.currentStep];
+  if (
+    plan.state !== 'failed' ||
+    terminal === undefined ||
+    terminal.status !== 'failed' ||
+    terminal.failure?.kind !== 'PATH_BLOCKED' ||
+    terminal.action !== 'travel_to'
+  ) return null;
+  const params = terminal.params as ActionParams['travel_to'];
+  if (params.target.kind !== 'position') return null;
+  const next = plan.steps[plan.currentStep + 1];
+  const key = next === undefined ? null : foodBeliefKeyOf(next);
+  if (key === null || key !== positionKey(floorPosition(params.target.position))) return null;
+  return key;
+}
+
+/**
+ * Food sites another goal tried and could not reach recently. A route failure
+ * is about accessibility, not whether the food belief is true; the short
+ * cooldown lets another site or local search run before this site is retried.
+ */
+export function excludedFoodBeliefsFromRecentFailedGoals(
+  agentId: AgentId,
+  nowTicks: number,
+  history: readonly Plan[],
+): ReadonlySet<string> {
+  const blockedByGoal = new Map<string, Set<GoalId>>();
+  const sinceTicks = nowTicks - FOOD_PATH_BLOCKED_COOLDOWN_TICKS;
+  for (const plan of history) {
+    if (
+      plan.agentId !== agentId ||
+      plan.createdAtTicks < sinceTicks ||
+      plan.createdAtTicks > nowTicks
+    ) continue;
+    const key = blockedFoodBeliefKeyOf(plan);
+    if (key === null) continue;
+    const goals = blockedByGoal.get(key) ?? new Set<GoalId>();
+    goals.add(plan.goalId);
+    blockedByGoal.set(key, goals);
+  }
+  return new Set(
+    [...blockedByGoal.entries()]
+      .filter(([, goals]) => goals.size >= FOOD_PATH_BLOCKED_GOAL_THRESHOLD)
+      .map(([key]) => key),
+  );
 }
 
 /** Food beliefs the failed plans for a goal discredited: a barren deposit it

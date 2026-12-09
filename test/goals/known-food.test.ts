@@ -12,7 +12,14 @@ import { position, regionPositions, type Position, type Region } from '../../src
 import { flatEnvironment } from '../../src/environment/fake/environment.ts';
 import { executeStep } from '../../src/goals/actions.ts';
 import type { Goal } from '../../src/goals/goal.ts';
-import { buildPlan, excludedFoodBeliefsFromFailedPlans, type PlanningContext } from '../../src/goals/planner.ts';
+import {
+  buildPlan,
+  excludedFoodBeliefsFromFailedPlans,
+  excludedFoodBeliefsFromRecentFailedGoals,
+  FOOD_PATH_BLOCKED_COOLDOWN_TICKS,
+  FOOD_PATH_BLOCKED_GOAL_THRESHOLD,
+  type PlanningContext,
+} from '../../src/goals/planner.ts';
 import { makeStep, type Plan, type PlanStep } from '../../src/goals/plan.ts';
 import { OBSERVED, type KnownResource } from '../../src/memory/types.ts';
 import { agentOwner } from '../../src/persistence/repositories/ledger.ts';
@@ -317,6 +324,83 @@ it('excludes only the ground attached to a qualifying terminal step of this goal
     for (const failure of [blocked, depleted]) {
       assert.deepEqual([...excludedFoodBeliefsFromFailedPlans(goal.id, [failure])], ['120,68,0']);
     }
+  } finally { store.close(); }
+});
+
+it('temporarily avoids a food site only after distinct goals repeatedly fail to reach it', () => {
+  const { ids, store, agent, goal, context } = fixture();
+  const now = 30_000;
+  const makeBlocked = (goalId: Goal['id'], createdAtTicks: number): Plan => {
+    const forGoal = { ...goal, id: goalId };
+    const plan = buildPlan(forGoal, {
+      ...context,
+      time: { ...context.time, totalTicks: createdAtTicks },
+    }, ids);
+    return {
+      ...plan,
+      state: 'failed',
+      createdAtTicks,
+      currentStep: 0,
+      steps: plan.steps.map((step, index) => index === 0
+        ? { ...step, status: 'failed' as const, failure: { kind: 'PATH_BLOCKED', detail: 'fixture' } }
+        : step),
+    };
+  };
+
+  try {
+    const first = makeBlocked('goal_food_first' as Goal['id'], now - 100);
+    const sameGoalRetry = { ...first, id: ids.next('plan') as Plan['id'], createdAtTicks: now - 90 };
+    const second = makeBlocked('goal_food_second' as Goal['id'], now - 80);
+    const older = makeBlocked('goal_food_old' as Goal['id'], now - FOOD_PATH_BLOCKED_COOLDOWN_TICKS - 1);
+    const fromAnotherAgent = { ...second, agentId: 'agent_other' as AgentId, goalId: 'goal_other' as Goal['id'] };
+
+    assert.equal(FOOD_PATH_BLOCKED_GOAL_THRESHOLD, 2);
+    assert.equal(excludedFoodBeliefsFromRecentFailedGoals(agent.id, now, [first, sameGoalRetry]).size, 0,
+      'multiple failed plans in one goal are one independent observation');
+    assert.deepEqual(
+      [...excludedFoodBeliefsFromRecentFailedGoals(agent.id, now, [first, sameGoalRetry, second])],
+      ['120,68,0'],
+    );
+    assert.equal(excludedFoodBeliefsFromRecentFailedGoals(agent.id, now, [first, older]).size, 0,
+      'the site is eligible again after the cooldown');
+    assert.equal(excludedFoodBeliefsFromRecentFailedGoals(agent.id, now, [first, fromAnotherAgent]).size, 0,
+      'another agent’s route failures do not change this agent’s knowledge');
+  } finally { store.close(); }
+});
+
+it('loads only recent failed plans for one agent when building a cross-goal cooldown', () => {
+  const { ids, store, agent, goal, context } = fixture();
+  const cutoff = 50_000;
+  const insertPlan = (goalId: Goal['id'], createdAtTicks: number, state: Plan['state']): void => {
+    const forGoal = { ...goal, id: goalId };
+    store.goals.insert(forGoal);
+    const plan = buildPlan(forGoal, {
+      ...context,
+      time: { ...context.time, totalTicks: createdAtTicks },
+    }, ids);
+    store.plans.insert({
+      ...plan,
+      state,
+      createdAtTicks,
+      ...(state === 'failed' ? {
+        steps: plan.steps.map((step, index) => index === 0
+          ? { ...step, status: 'failed' as const, failure: { kind: 'PATH_BLOCKED', detail: 'fixture' } }
+          : step),
+      } : {}),
+    });
+  };
+
+  try {
+    insertPlan('goal_recent' as Goal['id'], cutoff + 10, 'failed');
+    insertPlan('goal_old' as Goal['id'], cutoff - FOOD_PATH_BLOCKED_COOLDOWN_TICKS - 1, 'failed');
+    insertPlan('goal_active' as Goal['id'], cutoff + 20, 'active');
+
+    const history = store.plans.failedHistoryForAgentSince(
+      agent.id,
+      cutoff - FOOD_PATH_BLOCKED_COOLDOWN_TICKS,
+    );
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.goalId, 'goal_recent');
   } finally { store.close(); }
 });
 

@@ -45,6 +45,8 @@ import {
   buildPlan,
   describeSituation,
   excludedFoodBeliefsFromFailedPlans,
+  excludedFoodBeliefsFromRecentFailedGoals,
+  FOOD_PATH_BLOCKED_COOLDOWN_TICKS,
   goalFromChoice,
   GoalChoiceSchema,
   RecoverySchema,
@@ -466,7 +468,17 @@ async function chooseGoal(
   const goal = goalFromChoice(choice, context, deps.store.ids);
   const activated = transitionGoal(goal, 'active', time.totalTicks);
   const active = activated.ok ? activated.value : goal;
-  const plan = buildPlan(active, context, deps.store.ids);
+  const excludedFoodBeliefs = active.kind === 'find_food'
+    ? excludedFoodBeliefsFromRecentFailedGoals(
+        active.agentId,
+        time.totalTicks,
+        deps.store.plans.failedHistoryForAgentSince(
+          active.agentId,
+          time.totalTicks - FOOD_PATH_BLOCKED_COOLDOWN_TICKS,
+        ),
+      )
+    : new Set<string>();
+  const plan = buildPlan(active, context, deps.store.ids, 0, excludedFoodBeliefs);
 
   deps.store.transaction(() => {
     deps.store.goals.insert(active);

@@ -147,3 +147,29 @@ with the ground, refuses ledges, and clearing never digs below the base layer)
 is `dcba029`, with regression tests that build the hut and walk in through the
 door. This run is the proof: 917 shelter-seek completions against 26 early
 abandonments, all of those on days 0–1 before the shelter stood.
+
+## 9 December — cooldown after repeated unreachable remembered food sites
+
+The 30-day seed-3 fake-world run was repeated at the 8 December diagnostic base
+(`0fe7778`) with the heuristic provider and a fresh temporary SQLite database:
+35,760 events, 2,171 `travel_to` `PATH_BLOCKED` failures during `find_food`, and
+no paid model calls or live Minecraft bridge. Of those route failures, 2,014
+were pinned to three remembered food positions, with 672, 671, and 671
+failures respectively across distinct goals. This made repeated unreachable
+memory sites a concrete recovery target.
+
+A bounded policy now skips a remembered food site for 24,000 world ticks after
+two distinct goals fail to reach it. A same-goal retry counts once; other
+agents' failures and stale failures do not count. Route inaccessibility does
+not lower the agent's belief that food exists there. The cooldown only affects
+construction of a new `find_food` plan; existing within-goal recovery remains.
+
+A five-day seed-3 fake-world run at the feature revision recorded 186 food
+route failures versus 218 in days 0–4 of the baseline (about 14.7% fewer).
+Failures at two of the three former pockets fell from 73 to 8 and 72 to 6; the
+third fell from 72 to 62. New pockets appeared, and 45 failures had no explicit
+coordinate target because resource-targeted movement is not represented in the
+failure context. This is a measured reduction, not a terrain fix: the route
+policy still needs broader evidence and live Minecraft traversal remains
+unverified. Both runs used the fake environment and heuristic provider; cost
+was $0.
