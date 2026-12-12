@@ -153,6 +153,10 @@ npm run dev -- chronicle --generate --config scenarios/first-settlement.yaml
 npm run dev -- costs --config scenarios/first-settlement.yaml
 ```
 
+Print command usage with `npm run dev -- --help` or `npm run dev -- run --help`.
+Help exits before loading configuration or connecting to Minecraft, so it is safe
+in an offline checkout.
+
 Recent route failures include the agent position, a coordinate target when the
 plan has one, and any structured terrain observation returned by the adapter.
 Older events remain readable without this optional diagnostic context.

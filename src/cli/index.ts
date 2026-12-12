@@ -76,6 +76,10 @@ function parseArgs(argv: readonly string[]): Args {
 
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]!;
+    if (token === '--help' || token === '-h') {
+      flags.help = true;
+      continue;
+    }
     if (!token.startsWith('--')) {
       positional.push(token);
       continue;
@@ -747,6 +751,13 @@ function summarise(value: unknown): string {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+
+  // Help must be safe even for commands that normally resolve configuration
+  // or start an external environment, such as `run`.
+  if (args.flags.help === true) {
+    out(USAGE);
+    return;
+  }
 
   switch (args.command) {
     case 'run':
