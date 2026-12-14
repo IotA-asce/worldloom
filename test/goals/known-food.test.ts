@@ -276,6 +276,56 @@ it('retries active travel, then rotates after a terminal block and resumes the b
   }
 });
 
+it('records the resolved coordinate when a resource-target route is blocked', async () => {
+  const { ids, store, agent, known, goal } = fixture();
+  const destination = position(44, 68, -12);
+  const environment = flatEnvironment();
+  await environment.connect();
+  try {
+    store.knowledge.rememberResource({ ...known, resource: 'wood', position: destination });
+    const gatherGoal: Goal = {
+      ...goal,
+      id: ids.next('goal'),
+      kind: 'gather_resource',
+      params: { resource: 'wood', quantity: 6 },
+    };
+    store.goals.insert(gatherGoal);
+    store.agents.update({ ...agent, currentGoalId: gatherGoal.id });
+    const step = makeStep(0, 'travel_to', { target: { kind: 'resource', resource: 'wood' } });
+    store.plans.insert({
+      id: ids.next('plan'),
+      goalId: gatherGoal.id,
+      agentId: agent.id,
+      steps: [step],
+      currentStep: 0,
+      state: 'active',
+      createdAtTicks: 0,
+      revision: 0,
+    });
+    environment.moveAgent = async () => fail('PATH_BLOCKED', 'fixture route blocked', {
+      observed: { blockedAt: position(3, 68, -2) },
+      retryable: false,
+    });
+
+    const result = await tickAgent(agent.id, {
+      store,
+      environment,
+      reasoning: new HeuristicProvider(),
+      config: defaultConfig(),
+    });
+    assert.ok(result.ok);
+    const event = store.events.recentOfTypes(['action_failed'], 1)[0];
+    assert.ok(event);
+    const payload = event.payload as { context?: { target?: Position }; observed?: unknown };
+    assert.deepEqual(payload.context?.target, destination);
+    assert.deepEqual(payload.observed, { blockedAt: position(3, 68, -2) });
+    assert.deepEqual(store.plans.historyForGoal(gatherGoal.id)[0]?.steps[0]?.failure?.resolvedTarget, destination);
+  } finally {
+    await environment.disconnect();
+    store.close();
+  }
+});
+
 it('excludes only the ground attached to a qualifying terminal step of this goal', () => {
   const { ids, store, goal, context, known } = fixture();
   try {

@@ -173,3 +173,22 @@ failure context. This is a measured reduction, not a terrain fix: the route
 policy still needs broader evidence and live Minecraft traversal remains
 unverified. Both runs used the fake environment and heuristic provider; cost
 was $0.
+
+## 14 December — target context for resource-route failures
+
+A fresh seed-3 30-day fake-world run at `7767daa` completed at day 30 / tick
+720,120 with 1,987 travel `PATH_BLOCKED` events, all attributed to Mira. The
+heuristic run made zero model calls. Of the failures, 1,710 had a coordinate in
+the structured context and 277 did not. All 277 missing coordinates came from
+`resource` travel targets (256 during `find_food`, 21 during `gather_resource`).
+The failure detail still contained the resolved destination; 255 of the 277
+repeated at `(-79, 71, -39)`. This was an observability gap, not an absent
+route destination.
+
+Travel failures now retain the resolved coordinate on the optional
+`ActionFailure.resolvedTarget` field and copy it into the existing optional
+`action_failed.context.target`. Environment observations remain intact. This is
+diagnostic only: route selection and recovery behavior did not change. A fake
+resource-target regression confirms the coordinate survives into the event;
+all 660 tests, typecheck, and build pass. Live Minecraft traversal remains
+unverified.

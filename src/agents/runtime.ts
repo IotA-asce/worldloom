@@ -594,7 +594,8 @@ async function recoverFrom(
   const travelTarget = step.action === 'travel_to'
     ? (step.params as ActionParams['travel_to']).target
     : null;
-  const targetPosition = travelTarget?.kind === 'position' ? travelTarget.position : undefined;
+  const targetPosition = failure.resolvedTarget ??
+    (travelTarget?.kind === 'position' ? travelTarget.position : undefined);
   deps.store.transaction(() => {
     deps.store.plans.update(failedPlan);
     // The failure becomes a memory as well as an event, so the agent can learn

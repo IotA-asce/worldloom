@@ -1,3 +1,5 @@
+import type { Position } from './world.ts';
+
 /**
  * Failures in Worldloom are values, not exceptions (ADR-0008).
  *
@@ -45,6 +47,8 @@ export interface ActionFailure {
    * that found stone where it expected iron should *teach* the agent.
    */
   readonly observed?: unknown;
+  /** The coordinate resolved for a travel action, when one was available. */
+  readonly resolvedTarget?: Position;
   /** Whether retrying the identical action could plausibly succeed. */
   readonly retryable?: boolean;
 }
@@ -58,7 +62,7 @@ export function ok<T>(value: T): Result<T> {
 export function fail<T = never>(
   kind: FailureKind,
   detail: string,
-  extra: { observed?: unknown; retryable?: boolean } = {},
+  extra: { observed?: unknown; retryable?: boolean; resolvedTarget?: Position } = {},
 ): Result<T> {
   // Build the object conditionally: exactOptionalPropertyTypes means an
   // explicit `undefined` is not assignable to an optional property.
@@ -67,6 +71,7 @@ export function fail<T = never>(
     detail,
     ...(extra.observed !== undefined ? { observed: extra.observed } : {}),
     ...(extra.retryable !== undefined ? { retryable: extra.retryable } : {}),
+    ...(extra.resolvedTarget !== undefined ? { resolvedTarget: extra.resolvedTarget } : {}),
   };
   return { ok: false, failure };
 }
