@@ -316,7 +316,12 @@ async function travelTo(params: ActionParams['travel_to'], ctx: Ctx): Promise<Re
   }
 
   const moved = await ctx.environment.moveAgent(agentView(ctx.agent), destination);
-  if (!moved.ok) return moved;
+  if (!moved.ok) {
+    return {
+      ok: false,
+      failure: { ...moved.failure, resolvedTarget: destination },
+    };
+  }
 
   const result = moved.value;
   ctx.store.transaction(() => {
@@ -343,7 +348,7 @@ async function travelTo(params: ActionParams['travel_to'], ctx: Ctx): Promise<Re
       return fail(
         'PATH_BLOCKED',
         `cannot make any headway toward ${formatPosition(destination)}`,
-        { observed: { reached: result.to }, retryable: false },
+        { observed: { reached: result.to }, retryable: false, resolvedTarget: destination },
       );
     }
     return ok({
