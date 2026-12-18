@@ -88,6 +88,9 @@ second environment without touching agent logic.
 Full detail in [docs/architecture.md](docs/architecture.md); every non-obvious
 decision is an [ADR](docs/adr/).
 
+See [docs/food-flow.md](docs/food-flow.md) for how carried and communal food
+interact with remembered and fresh foraging.
+
 ## Relationship to minecraft-mcp
 
 Worldloom sits **above** [`IotA-asce/minecraft-mcp`](https://github.com/IotA-asce/minecraft-mcp)

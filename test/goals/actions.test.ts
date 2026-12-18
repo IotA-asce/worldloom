@@ -16,12 +16,15 @@ import {
 } from '../../src/agents/agent.ts';
 import { sequentialIdFactory, type AgentId } from '../../src/core/ids.ts';
 import { position } from '../../src/core/world.ts';
+import type { ResourceBundle } from '../../src/core/world.ts';
+import { isEventOfType } from '../../src/events/types.ts';
 import { flatEnvironment } from '../../src/environment/fake/environment.ts';
 import { executeStep } from '../../src/goals/actions.ts';
 import type { Goal } from '../../src/goals/goal.ts';
 import { buildPlan, type PlanningContext } from '../../src/goals/planner.ts';
-import { agentOwner } from '../../src/persistence/repositories/ledger.ts';
+import { agentOwner, settlementOwner } from '../../src/persistence/repositories/ledger.ts';
 import { Store } from '../../src/persistence/store.ts';
+import { firstSettlement } from '../civilization/fixture.ts';
 
 function makeAgent(id: AgentId): Agent {
   return {
@@ -276,11 +279,16 @@ describe('select_site', () => {
 
 
 describe('find_food uses food already carried before searching', () => {
-  function foodContext(agent: Agent, food: number, store: Store): PlanningContext {
+  function foodContext(
+    agent: Agent,
+    food: number,
+    store: Store,
+    sharedStore: ResourceBundle | null = null,
+  ): PlanningContext {
     return {
       agent, time: store.simulation.currentTime(), knownResources: [], knownShelter: null,
       settlementCenter: null, carrying: food > 0 ? { food } : {}, memories: [], claimedWork: [],
-      existingStructures: [], sharedStore: null, work: null, sheltered: false, hostilesNearby: 0,
+      existingStructures: [], sharedStore, work: null, sheltered: false, hostilesNearby: 0,
     };
   }
 
@@ -334,6 +342,58 @@ describe('find_food uses food already carried before searching', () => {
         ['locate_resource', 'travel_to', 'harvest_resource', 'eat']);
       assert.deepEqual(buildPlan(goal, context, ids, 1).steps.map((step) => step.action),
         ['travel_to', 'survey_area', 'locate_resource', 'travel_to', 'harvest_resource', 'eat']);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('withdraws a bounded communal meal before eating, without creating food', async () => {
+    const fixture = firstSettlement(1);
+    const { store, settlementId, time } = fixture;
+    const agent = { ...fixture.agents[0]!, needs: { ...fixture.agents[0]!.needs, food: 0.2 } };
+    const startingFood = store.ledger.debit(agentOwner(agent.id), { food: 4 });
+    assert.ok(startingFood.ok, 'remove the scenario starter ration for this empty-inventory fixture');
+    const before = 3;
+    store.ledger.credit(settlementOwner(settlementId), { food: before });
+    const context = foodContext(agent, 0, store, { food: before });
+    const goal: Goal = { ...buildGoal(agent.id), kind: 'find_food', params: { quantity: 6 } };
+    const plan = buildPlan(goal, context, store.ids);
+    assert.deepEqual(plan.steps.map((step) => step.action), ['withdraw_food', 'eat']);
+
+    const environment = flatEnvironment();
+    await environment.connect();
+    try {
+      for (const step of plan.steps) {
+        const result = await executeStep(step, { store, environment, agent, goal, time });
+        assert.ok(result.ok);
+      }
+      assert.equal(store.ledger.quantity(settlementOwner(settlementId), 'food'), 0);
+      assert.equal(store.ledger.quantity(agentOwner(agent.id), 'food'), 0);
+      const withdrawals = store.events.query({ types: ['resource_withdrawn'] });
+      assert.equal(withdrawals.length, 1);
+      assert.ok(withdrawals[0] !== undefined && isEventOfType(withdrawals[0], 'resource_withdrawn'));
+      assert.deepEqual(withdrawals[0].payload.resources, { food: before });
+      const spends = store.events.query({ types: ['resource_spent'] });
+      assert.equal(spends.length, 1);
+      assert.ok(spends[0] !== undefined && isEventOfType(spends[0], 'resource_spent'));
+      assert.deepEqual(spends[0].payload.resources, { food: before });
+      assert.equal(store.events.query({ types: ['resource_collected'] }).length, 0);
+    } finally {
+      await environment.disconnect();
+      store.close();
+    }
+  });
+
+  it('continues to forage when the shared store has no food', () => {
+    const ids = sequentialIdFactory();
+    const store = Store.openMemory(ids);
+    store.simulation.initialise('empty-shared-food-fixture', 1, 1_700_000_000_000);
+    try {
+      const agent = makeAgent('agent_000001' as AgentId);
+      const context = foodContext(agent, 0, store, { food: 0 });
+      const goal: Goal = { ...buildGoal(agent.id), kind: 'find_food', params: { quantity: 6 } };
+      assert.deepEqual(buildPlan(goal, context, ids).steps.map((step) => step.action),
+        ['locate_resource', 'travel_to', 'harvest_resource', 'eat']);
     } finally {
       store.close();
     }

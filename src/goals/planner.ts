@@ -512,6 +512,14 @@ function stepsFor(
       if (bundleGet(context.carrying, 'food') > 0) {
         return [makeStep(0, 'eat', { amount: Math.min(params.quantity, 4) })];
       }
+      // The communal store is already verified inventory. Use it before sending
+      // an empty-handed settler back into the world to find food again.
+      if (context.sharedStore !== null && bundleGet(context.sharedStore, 'food') > 0) {
+        return [
+          makeStep(0, 'withdraw_food', { quantity: Math.min(params.quantity, 4) }),
+          makeStep(1, 'eat', { amount: Math.min(params.quantity, 4) }),
+        ];
+      }
       // A remembered source may be beyond a local observation. Go there first,
       // as gather_resource does. Until the plan has had its fresh-ground
       // attempts, rank positive-confidence beliefs and aim at one specific

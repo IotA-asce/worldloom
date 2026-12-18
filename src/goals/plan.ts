@@ -29,6 +29,7 @@ export const ACTION_KINDS = [
   'verify_structure',
   'release_region',
   'deposit_resources',
+  'withdraw_food',
   'send_message',
   'rest',
   'eat',
@@ -75,6 +76,8 @@ export interface ActionParams {
   verify_structure: { blueprint: string; origin: Position; at?: 'build_site' };
   release_region: { region: Region };
   deposit_resources: { resource?: ResourceKind };
+  /** Draw a bounded meal from the founded settlement's verified shared stock. */
+  withdraw_food: { quantity: number };
   send_message: { toAgentId: AgentId; content: string };
   /** Rest until energy reaches this level. Held across ticks, not instant. */
   rest: { untilEnergy: number };
@@ -252,6 +255,8 @@ export function describeStep(step: PlanStep): string {
       return 'release the site';
     case 'deposit_resources':
       return 'deposit resources';
+    case 'withdraw_food':
+      return `withdraw ${String(params.quantity)} food from the shared store`;
     case 'send_message':
       return 'send word';
     case 'rest':

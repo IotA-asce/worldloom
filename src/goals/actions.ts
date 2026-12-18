@@ -103,6 +103,8 @@ export async function executeStep(step: PlanStep, ctx: Ctx): Promise<Result<Step
       return releaseRegion(step.params as ActionParams['release_region'], ctx);
     case 'deposit_resources':
       return depositResources(ctx);
+    case 'withdraw_food':
+      return withdrawFood(step.params as ActionParams['withdraw_food'], ctx);
     case 'send_message':
       return sendMessage(step.params as ActionParams['send_message'], ctx);
     case 'rest':
@@ -1013,6 +1015,44 @@ async function eat(params: ActionParams['eat'], ctx: Ctx): Promise<Result<StepOu
       needs: { ...ctx.agent.needs, food: restored },
       activity: 'eating',
     },
+  });
+}
+
+async function withdrawFood(
+  params: ActionParams['withdraw_food'],
+  ctx: Ctx,
+): Promise<Result<StepOutcome>> {
+  const settlement = ctx.store.settlements.primary();
+  if (settlement === null) {
+    return fail('BAD_ARGS', 'there is no settlement shared store', { retryable: false });
+  }
+  const available = ctx.store.ledger.quantity({ id: settlement.id, kind: 'settlement' }, 'food');
+  if (available <= 0) {
+    return fail('INSUFFICIENT_RESOURCES', 'the shared store has no food to withdraw', { retryable: false });
+  }
+  const amount = Math.min(Math.max(1, Math.floor(params.quantity)), available);
+  const requested = { food: amount };
+  return ctx.store.transaction(() => {
+    const moved = ctx.store.ledger.transfer(
+      { id: settlement.id, kind: 'settlement' },
+      agentOwner(ctx.agent.id),
+      requested,
+    );
+    if (!moved.ok) return moved as Result<never>;
+    ctx.store.events.append(
+      {
+        type: 'resource_withdrawn',
+        actorId: ctx.agent.id,
+        payload: {
+          agentId: ctx.agent.id,
+          settlementId: settlement.id,
+          resources: requested,
+          reason: 'eating from the shared food store',
+        },
+      },
+      { day: ctx.time.day, worldTicks: ctx.time.totalTicks },
+    );
+    return ok({ note: `withdrew ${amount} food from the shared store` });
   });
 }
 
