@@ -62,4 +62,52 @@ world tick can exceed 720,000. The baseline reproduced the historical food
 goal counts and total event count of 31,624. The updated run logged 35,760
 events. This is one seed and measures the three changes together. It does
 not isolate any one change or establish an effect in live Minecraft. Terrain
-recovery and shared-store food retrieval remain open.
+recovery was addressed by the separate December 9 slice. Shared-store food
+retrieval was added on December 18; its behavior in the default scenario is
+measured in the follow-up below.
+
+## Shared-store retrieval comparison — 19 December
+
+This follow-up isolates the retrieval feature by comparing the revision just
+before it with the merged feature revision. Both runs used Node 26.5.0, the
+same First Settlement YAML (five agents, seed 3, 30 days), fresh independent
+SQLite databases, the fake environment and heuristic reasoning. No Minecraft
+bridge or paid model was used. The two local processes ran concurrently, so
+these are outcome counts, not a wall-clock performance comparison.
+
+| Measure | Before (`8691b45`) | With retrieval (`c85d535`) |
+|---|---:|---:|
+| Final day / world tick | 30 / 720,120 | 30 / 720,120 |
+| Food goals completed / abandoned / open | 1,643 / 610 / 1 | 1,643 / 610 / 1 |
+| Food units eaten / eating events | 6,051 / 1,643 | 6,051 / 1,643 |
+| Travel `PATH_BLOCKED` events | 1,987 | 1,987 |
+| Food-goal travel `PATH_BLOCKED` events | 1,831 | 1,831 |
+| Food-critical events | 0 | 0 |
+| Settlers alive (health > 0) | 5 / 5 | 5 / 5 |
+| Structures | farm, shelter, storage | farm, shelter, storage |
+| Decisions / events | 5,673 / 34,788 | 5,673 / 34,788 |
+| Model calls / cost | 0 / $0.00 | 0 / $0.00 |
+
+The default scenario did **not exercise** `withdraw_food`. In both databases,
+the only `resource_withdrawn` event transfers `{wood: 60, stone: 25}` for
+construction. The only `resource_deposited` events carry wood or stone, and
+the settlement's final food balance is zero. Thus the aggregate results are
+identical because communal food was never stocked; they do not show that the
+new action has no effect when shared food is available. The dedicated action
+test covers that case by seeding synthetic communal inventory and verifying
+the transfer and consumption events.
+
+The command used for each revision was:
+
+```sh
+node --no-warnings=ExperimentalWarning dist/cli/index.js run \
+  --config scenarios/first-settlement.yaml --db /tmp/<revision>.db
+```
+
+The DBs were queried read-only for day/tick, `find_food` goal states, eating
+events and quantities, blocked travel (joined to its goal), deposits and
+withdrawals, agent health, completed structure types, decision/event totals,
+and `llm_calls`. This is one synthetic seed; it does not establish live
+Minecraft behavior, population effects, or a multi-seed average. The next
+useful simulation needs an explicit communal-food stock path if we want the
+default scenario to exercise shared retrieval.
